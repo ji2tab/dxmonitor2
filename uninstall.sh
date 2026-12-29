@@ -77,8 +77,10 @@ if [ "$YES" != 1 ]; then
 fi
 
 echo "-- サービスを止めて消します"
-for s in $UNITS; do systemctl disable --now "$s" >/dev/null 2>&1 || true; done
-for s in $UNITS; do rm -f "/etc/systemd/system/$s"; done
+# DXM_KEEP_RUNNING（空白区切りのユニット名）: 初代からの切り替えの戻しで、いま動いている更新の道具を止めない・定義を消さない（20261228b）
+keep_run() { case " ${DXM_KEEP_RUNNING:-} " in *" $1 "*) return 0 ;; esac; return 1; }
+for s in $UNITS; do if keep_run "$s"; then continue; fi; systemctl disable --now "$s" >/dev/null 2>&1 || true; done
+for s in $UNITS; do if keep_run "$s"; then continue; fi; rm -f "/etc/systemd/system/$s"; done
 systemctl daemon-reload || true
 systemctl reset-failed >/dev/null 2>&1 || true
 
@@ -131,6 +133,20 @@ else
     rmdir "$STATE_DIR" 2>/dev/null || true
   fi
 fi
+# 20261228b: 初代からの切り替えの門の残り（印・利用条件の写し・止めておく条件の drop-in）。残ると、無線機と一覧の取得が黙って止まる
+GATE_DIRP=/var/lib/dxmonitor-agree; GATE_CHG=0      # 固定（root で動くので、環境変数では差し替えない。20261228b 見直し 軽い 1）
+for s in mmdvm-host dmrids-update; do
+  if [ -e "/etc/systemd/system/$s.service.d/dxm-agree.conf" ] || [ -e "/etc/systemd/system/$s.service.d/dxm-agree.conf.tmp" ]; then
+    rm -f "/etc/systemd/system/$s.service.d/dxm-agree.conf" "/etc/systemd/system/$s.service.d/dxm-agree.conf.tmp"; GATE_CHG=1
+    rmdir "/etc/systemd/system/$s.service.d" 2>/dev/null || true
+  fi
+done
+if [ -d "$GATE_DIRP" ] && [ ! -L "$GATE_DIRP" ]; then rm -rf -- "$GATE_DIRP"; GATE_CHG=1; fi
+if [ "$INTERNAL" != 1 ] && [ -e /etc/systemd/system/dxmonitor-migrate-boot.service ]; then   # 見張りは、入れ直しの戻しの間は残す（auto.sh が外す）
+  systemctl disable dxmonitor-migrate-boot.service >/dev/null 2>&1 || true
+  rm -f /etc/systemd/system/dxmonitor-migrate-boot.service; GATE_CHG=1
+fi
+if [ "$GATE_CHG" = 1 ]; then systemctl daemon-reload || true; fi
 if [ "$INTERNAL" != 1 ]; then
   echo
   echo "消しました。"
