@@ -1,7 +1,7 @@
 #!/bin/bash
 # get_run.sh — dxmonitor2 の最新の版を取って入れる
 #   curl -sL https://raw.githubusercontent.com/ji2tab/dxmonitor2/main/get_run.sh | sudo bash
-#   版を指定するとき:  … | sudo bash -s W2-20261230b
+#   版を指定するとき:  … | sudo bash -s W2-20261230d
 # 初めて入れるときと、公開版２ の入れ直しに使う。前の版（旧リポジトリの dxmonitor）が入っている機械では、何も変えずに止まる。
 # main にまとめてある: 途中で切れて届いても、半分だけ動くことがない
 main() {
