@@ -37,6 +37,7 @@ D-STAR の無線機が送る写真（高速データ）を、受け取って「�
 
 - [操作編（PDF）](manual-operation.pdf) … 毎日お使いになる方へ。画面の開き方、つなぎ方、話し方、困ったときの調べ方
 - [管理編（PDF）](manual-admin.pdf) … 導入と設定をする方へ。入れ方、ネットごとの設定、更新、控え、記録の見方
+- [負荷の測定レポート（PDF）](report-zero2w.pdf) … Raspberry Pi Zero 2 W で足りるかを、実際に測った結果
 
 ## 前の版（ji2tab/dxmonitor）をお使いの方へ
 
