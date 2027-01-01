@@ -1,7 +1,9 @@
 #!/bin/bash
 # get_run.sh — dxmonitor2 の最新の版を取って入れる
 #   curl -sL https://raw.githubusercontent.com/ji2tab/dxmonitor2/main/get_run.sh | sudo bash
-#   版を指定するとき:  … | sudo bash -s W2-20261230d
+#   版を指定するとき:  … | sudo bash -s W2-20270102a
+#   インストーラへ渡せるのは環境変数だけです（引数は渡りません）。付けるときは sudo のあと:  … | sudo DXH_XCONV=no DXH_QSO_UPDATE=no bash
+#   （`DXH_…=値 curl … | sudo bash` のように curl の前に付けても、届きません）
 # 初めて入れるときと、公開版２ の入れ直しに使う。前の版（旧リポジトリの dxmonitor）が入っている機械では、何も変えずに止まる。
 # main にまとめてある: 途中で切れて届いても、半分だけ動くことがない
 main() {
@@ -49,15 +51,20 @@ for r in d if isinstance(d, list) else [d]:
         continue
     for a in r.get("assets") or []:
         if str(a.get("name", "")).endswith(".run"):
-            print(a["name"]); print(a.get("browser_download_url", "")); print(a.get("digest") or "-"); print(a.get("size", 0)); sys.exit(0)
+            sums = ""                                   # 20270102a: 同じ Release の SHA256SUMS.txt（あれば）
+            for b in r.get("assets") or []:
+                if str(b.get("name", "")) == "SHA256SUMS.txt":
+                    sums = str(b.get("browser_download_url", ""))
+            print(a["name"]); print(a.get("browser_download_url", "")); print(a.get("digest") or "-"); print(a.get("size", 0)); print(sums); sys.exit(0)
 ') || true
-NAME=$(sed -n 1p <<< "$PICK"); URL=$(sed -n 2p <<< "$PICK"); SHA=$(sed -n 3p <<< "$PICK"); SIZE=$(sed -n 4p <<< "$PICK")
+NAME=$(sed -n 1p <<< "$PICK"); URL=$(sed -n 2p <<< "$PICK"); SHA=$(sed -n 3p <<< "$PICK"); SIZE=$(sed -n 4p <<< "$PICK"); SUMS_URL=$(sed -n 5p <<< "$PICK")
 if [ -z "$NAME" ]; then
   echo "止: 配布物が見つかりません（ネットワークか、版の名前を確かめてください）。何も変えていません"; exit 1
 fi
 [[ "$NAME" =~ ^[A-Za-z0-9._-]+\.run$ ]] && [[ "$SIZE" =~ ^[0-9]+$ ]] || { echo "止: 配布物の名前か大きさが想定と違います。何も変えていません"; exit 1; }
 case "$URL" in "$DLP"*) ;; *) echo "止: 配布物の場所が想定と違います。何も変えていません"; exit 1 ;; esac
 [[ "$SHA" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "止: 配布元に sha256 の値がありません（確かめられないので入れません）。何も変えていません"; exit 1; }
+if [ -n "$SUMS_URL" ]; then case "$SUMS_URL" in *..*|*%*|*\?*|*\#*) echo "止: SHA256SUMS.txt の場所が想定と違います。何も変えていません"; exit 1 ;; "$DLP"*) ;; *) echo "止: SHA256SUMS.txt の場所が想定と違います。何も変えていません"; exit 1 ;; esac; fi
 
 # ---- 作業場所: /tmp がメモリ上の機械があるので、ディスクの上を選ぶ（展開したあとの大きさも見込む）
 for d in /var/tmp /var/cache /tmp; do
@@ -83,6 +90,15 @@ if ! { [ -f "$f" ] && [ "sha256:$(sha256sum "$f" | cut -d' ' -f1)" = "$SHA" ]; }
     rm -f "$f.part"; echo "止: 取った物の sha256 が、配布元の値と違います（途中で切れたか、すり替わっています）。何も変えていません"; exit 1
   fi
   mv -f "$f.part" "$f"
+fi
+# 20270102a: Release に SHA256SUMS.txt があるときは、その値とも合うこと（GitHub の digest だけに頼らない）。無ければ今までどおり
+if [ -n "$SUMS_URL" ]; then
+  curl -sfL --proto =https --proto-redir =https --connect-timeout 15 --max-time 60 -o "$WORK/SHA256SUMS.txt" "$SUMS_URL" \
+    && [ "$(stat -c %s "$WORK/SHA256SUMS.txt")" -le 65536 ] || { rm -f "$WORK/SHA256SUMS.txt"; echo "止: SHA256SUMS.txt を取れません（確かめられないので入れません）。何も変えていません"; exit 1; }
+  WANT=$(awk -v n="$NAME" '{ f = $2; sub(/^\*/, "", f) } f == n && length($1) == 64 && $1 !~ /[^0-9A-Fa-f]/ { print tolower($1); exit }' "$WORK/SHA256SUMS.txt")
+  rm -f "$WORK/SHA256SUMS.txt"
+  [ -n "$WANT" ] || { echo "止: SHA256SUMS.txt に、この配布物の値がありません（確かめられないので入れません）。何も変えていません"; exit 1; }
+  [ "sha256:$WANT" = "$SHA" ] || { echo "止: SHA256SUMS.txt の値が、配布元の digest と違います。何も変えていません"; exit 1; }
 fi
 chmod 700 "$f"
 echo "sha256 は配布元の値と同じです。"
